@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -70,7 +70,7 @@ interface Showcase3DSceneProps {
   freeOrbit: boolean;
 }
 
-export default function Showcase3DScene({
+function Showcase3DSceneComponent({
   stage,
   holding,
   holdProgress,
@@ -88,7 +88,7 @@ export default function Showcase3DScene({
     freeOrbit,
   });
 
-  // Keep stateRef up-to-date for requestAnimationFrame loop without triggering re-creation
+  // Keep stateRef up to date without causing Three.js scene rebuilds
   useEffect(() => {
     stateRef.current = {
       stage,
@@ -106,69 +106,72 @@ export default function Showcase3DScene({
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+        precision: "mediump",
+      });
     } catch (e) {
       console.warn("WebGL initialization failed:", e);
       return;
     }
 
+    // High performance pixel ratio cap (1.35x max avoids GPU fillrate bottlenecks)
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.1;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 80);
     camera.position.set(0, 0.4, 4.6);
 
     // Orbit Controls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.maxDistance = 10;
-    controls.minDistance = 1.2;
+    controls.dampingFactor = 0.08;
+    controls.maxDistance = 8.5;
+    controls.minDistance = 1.5;
     controls.enabled = stateRef.current.freeOrbit;
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xfff4e6, 1.2);
+    // Optimized Lighting
+    const ambientLight = new THREE.AmbientLight(0xfff4e6, 1.3);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xffe6d5, 0x1f102a, 1.6);
+    const hemiLight = new THREE.HemisphereLight(0xffe6d5, 0x1f102a, 1.5);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xfffaed, 2.8);
-    dirLight.position.set(3, 6, 4);
+    const dirLight = new THREE.DirectionalLight(0xfffaed, 2.5);
+    dirLight.position.set(3, 5, 4);
     scene.add(dirLight);
 
-    const candleLight = new THREE.PointLight(0xffa843, 3.2, 8, 1.6);
+    const candleLight = new THREE.PointLight(0xffa843, 3.0, 7, 1.8);
     candleLight.position.set(0, 0.6, 0.2);
     scene.add(candleLight);
 
     // Track resources for memory safety cleanup
     const disposables = new Set<{ dispose: () => void }>();
 
-    // Starfield Particle Background
-    const starCount = 650;
+    // Starfield Particle Background (Optimized to 220 points)
+    const starCount = 220;
     const starGeo = new THREE.BufferGeometry();
     const starPositions = new Float32Array(starCount * 3);
-    const starScales = new Float32Array(starCount);
     for (let i = 0; i < starCount; i++) {
-      starPositions[i * 3] = (Math.random() - 0.5) * 18;
-      starPositions[i * 3 + 1] = (Math.random() - 0.5) * 14;
-      starPositions[i * 3 + 2] = (Math.random() - 0.5) * 12 - 2;
-      starScales[i] = Math.random() * 0.8 + 0.3;
+      starPositions[i * 3] = (Math.random() - 0.5) * 16;
+      starPositions[i * 3 + 1] = (Math.random() - 0.5) * 12;
+      starPositions[i * 3 + 2] = (Math.random() - 0.5) * 10 - 2;
     }
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
-    starGeo.setAttribute("scale", new THREE.BufferAttribute(starScales, 1));
     disposables.add(starGeo);
 
     const starMat = new THREE.PointsMaterial({
       color: 0xffe9be,
-      size: 0.055,
+      size: 0.06,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.65,
       blending: THREE.AdditiveBlending,
     });
     disposables.add(starMat);
@@ -183,11 +186,11 @@ export default function Showcase3DScene({
     const candleGroup = new THREE.Group();
     scene.add(candleGroup);
 
-    // Procedural Candle Body
-    const candleWaxGeo = new THREE.CylinderGeometry(0.24, 0.26, 1.3, 32);
+    // Candle Body
+    const candleWaxGeo = new THREE.CylinderGeometry(0.24, 0.26, 1.3, 24);
     const candleWaxMat = new THREE.MeshStandardMaterial({
       color: 0xfff6ec,
-      roughness: 0.3,
+      roughness: 0.35,
       metalness: 0.05,
     });
     disposables.add(candleWaxGeo);
@@ -197,7 +200,7 @@ export default function Showcase3DScene({
     candleGroup.add(candleWaxMesh);
 
     // Wick
-    const wickGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.18, 12);
+    const wickGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.18, 8);
     const wickMat = new THREE.MeshBasicMaterial({ color: 0x332211 });
     disposables.add(wickGeo);
     disposables.add(wickMat);
@@ -205,8 +208,8 @@ export default function Showcase3DScene({
     wickMesh.position.y = 0.42;
     candleGroup.add(wickMesh);
 
-    // Flame (Smooth teardrop shape)
-    const flameGeo = new THREE.SphereGeometry(0.12, 24, 24);
+    // Flame
+    const flameGeo = new THREE.SphereGeometry(0.12, 16, 16);
     flameGeo.scale(0.7, 1.6, 0.7);
     const flameMat = new THREE.MeshBasicMaterial({
       color: 0xffbc42,
@@ -219,12 +222,12 @@ export default function Showcase3DScene({
     flameMesh.position.y = 0.58;
     candleGroup.add(flameMesh);
 
-    // Candle Halo glow
-    const haloGeo = new THREE.SphereGeometry(0.35, 16, 16);
+    // Halo glow
+    const haloGeo = new THREE.SphereGeometry(0.32, 12, 12);
     const haloMat = new THREE.MeshBasicMaterial({
       color: 0xff8811,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.22,
       blending: THREE.AdditiveBlending,
     });
     disposables.add(haloGeo);
@@ -233,8 +236,8 @@ export default function Showcase3DScene({
     haloMesh.position.y = 0.58;
     candleGroup.add(haloMesh);
 
-    // Smoke Particles when extinguished
-    const smokeCount = 35;
+    // Smoke Particles (Optimized)
+    const smokeCount = 20;
     const smokeGeo = new THREE.BufferGeometry();
     const smokePos = new Float32Array(smokeCount * 3);
     const smokeVels = new Float32Array(smokeCount * 3);
@@ -242,24 +245,23 @@ export default function Showcase3DScene({
       smokePos[i * 3] = 0;
       smokePos[i * 3 + 1] = 0.5;
       smokePos[i * 3 + 2] = 0;
-      smokeVels[i * 3] = (Math.random() - 0.5) * 0.015;
-      smokeVels[i * 3 + 1] = Math.random() * 0.03 + 0.01;
-      smokeVels[i * 3 + 2] = (Math.random() - 0.5) * 0.015;
+      smokeVels[i * 3] = (Math.random() - 0.5) * 0.012;
+      smokeVels[i * 3 + 1] = Math.random() * 0.025 + 0.008;
+      smokeVels[i * 3 + 2] = (Math.random() - 0.5) * 0.012;
     }
     smokeGeo.setAttribute("position", new THREE.BufferAttribute(smokePos, 3));
     disposables.add(smokeGeo);
     const smokeMat = new THREE.PointsMaterial({
       color: 0xd4c7be,
-      size: 0.08,
+      size: 0.07,
       transparent: true,
       opacity: 0,
-      blending: THREE.NormalBlending,
     });
     disposables.add(smokeMat);
     const smokePoints = new THREE.Points(smokeGeo, smokeMat);
     candleGroup.add(smokePoints);
 
-    // Loaded 3D Models Map
+    // Loaded 3D Models Cache
     const loadedModels: Record<string, THREE.Group> = {};
     const loader = new GLTFLoader();
 
@@ -271,7 +273,6 @@ export default function Showcase3DScene({
           model.scale.setScalar(info.scale);
           model.position.y = info.offsetY;
 
-          // Enable shadow & enhance materials
           model.traverse((child) => {
             if (child instanceof THREE.Mesh) {
               disposables.add(child.geometry);
@@ -289,7 +290,7 @@ export default function Showcase3DScene({
         },
         undefined,
         (err) => {
-          console.warn(`Could not load model ${info.key} from ${info.url}:`, err);
+          console.warn(`Could not load model ${info.key}:`, err);
         }
       );
     });
@@ -301,19 +302,26 @@ export default function Showcase3DScene({
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate);
       const elapsed = clock.getElapsedTime();
-      const delta = clock.getDelta();
-      const { stage: currentStage, holding: isHolding, holdProgress: currentHold, candleExtinguished: isExtinguished, selectedModelKey: activeKey, freeOrbit: isFreeOrbit } = stateRef.current;
+      const delta = Math.min(clock.getDelta(), 0.1); // clamp delta
+      const {
+        stage: currentStage,
+        holding: isHolding,
+        holdProgress: currentHold,
+        candleExtinguished: isExtinguished,
+        selectedModelKey: activeKey,
+        freeOrbit: isFreeOrbit,
+      } = stateRef.current;
 
-      // Update OrbitControls
+      // OrbitControls update
       controls.enabled = isFreeOrbit && (currentStage === "finale" || currentStage === "milestones");
       if (controls.enabled) {
         controls.update();
       }
 
-      // Rotate Starfield gently
-      starField.rotation.y = elapsed * 0.015;
+      // Starfield gentle rotation
+      starField.rotation.y = elapsed * 0.012;
 
-      // Stage Visibility Management
+      // Stage Visibility
       const isCandleStage = currentStage === "intro" || currentStage === "opening";
       candleGroup.visible = isCandleStage;
       modelGroup.visible = !isCandleStage;
@@ -322,11 +330,10 @@ export default function Showcase3DScene({
         if (isExtinguished) {
           flameMesh.visible = false;
           haloMesh.visible = false;
-          candleLight.intensity = THREE.MathUtils.lerp(candleLight.intensity, 0, 0.1);
+          candleLight.intensity = THREE.MathUtils.lerp(candleLight.intensity, 0, 0.15);
 
-          // Animate smoke rising
-          smokeMat.opacity = Math.max(0, smokeMat.opacity - delta * 0.25);
           if (smokeMat.opacity > 0) {
+            smokeMat.opacity = Math.max(0, smokeMat.opacity - delta * 0.28);
             const positions = smokeGeo.attributes.position.array as Float32Array;
             for (let i = 0; i < smokeCount; i++) {
               positions[i * 3] += smokeVels[i * 3];
@@ -338,22 +345,19 @@ export default function Showcase3DScene({
         } else {
           flameMesh.visible = true;
           haloMesh.visible = true;
-          smokeMat.opacity = 0.65;
+          smokeMat.opacity = 0.6;
 
-          // Flame flicker
-          const flicker = Math.sin(elapsed * 18) * 0.08 + Math.cos(elapsed * 32) * 0.05;
-          const holdShrink = isHolding ? (1 - currentHold * 0.75) : 1;
+          const flicker = Math.sin(elapsed * 16) * 0.06;
+          const holdShrink = isHolding ? 1 - currentHold * 0.75 : 1;
 
           flameMesh.scale.set(0.7 * holdShrink, (1.6 + flicker) * holdShrink, 0.7 * holdShrink);
-          haloMesh.scale.setScalar((1 + flicker * 0.6) * holdShrink);
-
-          candleLight.intensity = (3.2 + flicker * 1.2) * holdShrink;
-          candleLight.color.setHSL(0.08 + flicker * 0.01, 0.95, 0.55);
+          haloMesh.scale.setScalar((1 + flicker * 0.5) * holdShrink);
+          candleLight.intensity = (3.0 + flicker) * holdShrink;
         }
 
-        candleGroup.rotation.y = Math.sin(elapsed * 0.6) * 0.12;
+        candleGroup.rotation.y = Math.sin(elapsed * 0.5) * 0.1;
       } else {
-        // Showcase Loaded Models
+        // Active model rotation
         SHOWCASE_MODELS.forEach((info) => {
           const model = loadedModels[info.key];
           if (!model) return;
@@ -363,11 +367,10 @@ export default function Showcase3DScene({
 
           if (isCurrent && !isFreeOrbit) {
             model.rotation.y += delta * info.rotationSpeed;
-            model.position.y = info.offsetY + Math.sin(elapsed * 1.5) * 0.04;
+            model.position.y = info.offsetY + Math.sin(elapsed * 1.4) * 0.035;
 
-            // Heartbeat stage special pulsation
             if (currentStage === "hug" && info.key === "heart") {
-              const beat = Math.sin(elapsed * 5.2) > 0.6 ? 1.15 : 1.0;
+              const beat = Math.sin(elapsed * 4.8) > 0.65 ? 1.12 : 1.0;
               model.scale.setScalar(info.scale * beat);
             }
           }
@@ -388,7 +391,7 @@ export default function Showcase3DScene({
     };
     window.addEventListener("resize", handleResize);
 
-    // Cleanup resources strictly (monorepo rule 7)
+    // Cleanup resources strictly
     return () => {
       window.removeEventListener("resize", handleResize);
       cancelAnimationFrame(animationFrameId);
@@ -417,3 +420,5 @@ export default function Showcase3DScene({
     />
   );
 }
+
+export default React.memo(Showcase3DSceneComponent);
